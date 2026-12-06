@@ -53,7 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const link = document.createElement('a');
                     link.target = '_blank';
                     link.rel = 'noopener noreferrer';
-                    link.href = item.url;
+                    link.href = `map.html?trip=${item.text.slice(0, 10)}`; // 動的地図へ
                     // 🗾 アイコンとテキストを表示
                     link.textContent = `🗾 ${item.text}`;
 

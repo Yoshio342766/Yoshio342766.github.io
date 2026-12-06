@@ -8,7 +8,8 @@ GitHub Pages（github.io）で公開しています。サーバー処理は不�
 | ページ | ファイル | 内容 |
 |---|---|---|
 | メニュー | `index.html` | トップページ。「マップ（ピン）」「検索」へのリンクを表示 |
-| マップ（ピン） | `treeview.html` | 年・日付ごとのツリー表示。リンク先の地図ページ（`data/*.html`）を別タブで開く |
+| マップ（ピン） | `treeview.html` | 年・日付ごとのツリー表示。日付別のリンクは動的地図（`map.html?trip=日付`）を別タブで開く。全体地図（年指定・都道府県指定）は `data/*.html` を開く |
+| 動的地図 | `map.html` | `trip` で指定した旅の立ち寄りスポットを、TSV から JavaScript で地図上に描画する |
 | 検索 | `search.html` | 立ち寄りスポットのキーワード検索・日付順の並び替え・「もっと見る」表示 |
 
 ## 2. 検索ページの仕様
@@ -19,12 +20,25 @@ GitHub Pages（github.io）で公開しています。サーバー処理は不�
 - **件数表示**: キーワード入力時は「全 N 件中、該当 M 件（うち X 件を表示しています）。」のように該当件数を表示します。
 - **地図表示**: 各行の「地図を表示」ボタンで、緯度・経度から Google マップを別タブで開きます。
 
-## 3. フォルダ構成
+## 3. 動的地図ページの仕様（`map.html`）
+
+`treeview.html` の日付リンクから `map.html?trip=2026-05-10` の形式で開きます。
+旅ごとの静的 HTML は使わず、`data/Geocode_places2.tsv` を読み込んで地図を組み立てます。
+
+- **対象の地点**: `json/treeview.json` の各旅の開始日（`text` の先頭 10 文字）を昇順に並べ、「指定した旅の開始日 〜 次の旅の開始日の前日」に含まれる TSV の行を、その旅の地点として扱います。終了日を別に持つ必要はありません（最後の旅は開始日以降のすべての行）。
+- **日付ごとのレイヤー**: 日付ごとにマーカーの色を変え、右上の凡例（チェックボックス）で表示／非表示を切り替えられます。色は 9 色を順に使い、旅が 10 日以上でも循環して使用します。
+- **マーカー**: クリックで日付・場所（備考があれば `場所 // 備考`）・「Googleマップで開く」リンクをポップアップ表示します。マウスを載せると `日付_場所` をツールチップ表示します。
+- **表示範囲**: 全地点が収まるように自動でズームします。
+- **ページタイトル**: `treeview.json` の `text`（例: `2026-05-10_長岡`）になります。
+- **エラー時**: `trip` が未指定、または `treeview.json` に無い日付の場合は、画面にメッセージを表示します。
+
+## 4. フォルダ構成
 
 ```
 /
 ├─ index.html          メニュー
 ├─ treeview.html       マップ（ピン）のツリー表示
+├─ map.html            動的地図ページ（?trip=YYYY-MM-DD）
 ├─ search.html         検索ページ
 ├─ css/
 │   ├─ index.css
@@ -32,16 +46,20 @@ GitHub Pages（github.io）で公開しています。サーバー処理は不�
 │   └─ search.css
 ├─ js/
 │   └─ search.js       検索・並び替え・もっと見る処理
+├─ scripts/
+│   ├─ treeview.js     treeview.json から日付別リンクのツリーを生成
+│   └─ map.js          TSV を読み込んで地図（Leaflet）を生成
 ├─ json/
-│   └─ search.json     検索ページの設定ファイル
+│   ├─ search.json     検索ページの設定ファイル
+│   └─ treeview.json   日付別の旅の一覧（ツリー表示・動的地図で使用）
 ├─ data/
 │   ├─ Geocode_places2.tsv   立ち寄りスポットのデータ
-│   └─ *.html                地図ページ（全体・日付別）
+│   └─ Geocode_places2a.html / 2b.html   全体地図（年指定・都道府県指定）
 └─ image/
     └─ index_background.webp  メニューの背景画像
 ```
 
-## 4. データファイル（`data/Geocode_places2.tsv`）
+## 5. データファイル（`data/Geocode_places2.tsv`）
 
 ヘッダーなし・タブ区切り（TSV）で、1 行 1 スポットです。`search.js` は次の列を使用します。
 
@@ -55,10 +73,15 @@ GitHub Pages（github.io）で公開しています。サーバー処理は不�
 | 6 | 経度 | `140.7883442` |
 | 7 | SEQ_No（同一日付内の順序） | `1` |
 
+`map.js` は、1 列目（日付）・2 列目（場所）・3 列目（備考）・5 列目（緯度）・6 列目（経度）を使用します。
+日付が `YYYY-MM-DD` 形式でない行、緯度・経度が数値でない行は無視されます。
+
 - 文字コードは UTF-8 です。
 - 緯度・経度が空の行は、地図ボタンの代わりに「-」を表示します。
 
-## 5. 設定ファイル（`json/search.json`）
+## 6. 設定ファイル（`json/`）
+
+### `json/search.json`
 
 検索ページの表示件数を設定します。
 
@@ -76,7 +99,25 @@ GitHub Pages（github.io）で公開しています。サーバー処理は不�
 
 ファイルが無い場合や値が不正な場合は、25 件で動作します。
 
-## 6. 更新方法
+### `json/treeview.json`
+
+日付別の旅の一覧です。`treeview.html` のツリー表示と、`map.html` の地点の範囲の判定に使います。
+
+```json
+{
+  "tree_detail": [
+    { "year": "2026", "url": "data/2026-11-08_桐生、高崎、水上.html", "text": "2026-11-08_桐生、高崎、水上" }
+  ]
+}
+```
+
+| キー | 説明 |
+|---|---|
+| `year` | ツリーでグループ化する年 |
+| `text` | 表示名。**先頭 10 文字は `YYYY-MM-DD` 形式の開始日**にしてください（`trip` の値になります） |
+| `url` | 旧・静的地図ページのパス（現在はリンクに使用していません） |
+
+## 7. 更新方法
 
 ### スポットを追加する
 
@@ -84,17 +125,22 @@ GitHub Pages（github.io）で公開しています。サーバー処理は不�
 2. 同じ日付に複数のスポットがある場合は、SEQ_No に訪問順の連番を入れます。
 3. 保存して GitHub へ push します。
 
-### 日付別の地図ページを追加する
+### 日付別の地図（旅）を追加する
 
-1. `data/` に `YYYY-MM-DD_地名.html` を追加します。
-2. `treeview.html` の該当する年の `<ul>` 内に、次の形式でリンクを追加します。
+静的な HTML を作る必要はありません。
 
-```html
-<li class="file"><a target="_blank" rel="noopener noreferrer"
-    href="data/2026-06-19_軽井沢.html">🗾2026-06-19_軽井沢</a></li>
+1. 上記の手順で、その旅のスポットを `data/Geocode_places2.tsv` に追加します。
+2. `json/treeview.json` の `tree_detail` に、開始日で始まる 1 行を追加します（新しい旅を先頭にします）。
+
+```json
+{ "year": "2026", "url": "", "text": "2026-06-19_軽井沢" }
 ```
 
-## 7. ローカルでの確認
+3. 保存して GitHub へ push します。`treeview.html` に年のツリーと日付リンクが自動で追加され、`map.html?trip=2026-06-19` で地図が表示されます。
+
+> 旅の範囲は「その旅の開始日 〜 次の旅の開始日の前日」で決まります。TSV に日付を入れた旅は、必ず `treeview.json` にも開始日を登録してください。登録が無いと、直前の旅の地図に含まれてしまいます。
+
+## 8. ローカルでの確認
 
 `file://` で直接開くと、ブラウザの制限で `fetch` によるデータ読み込みができない場合があります。
 ローカルで確認するときは、簡易サーバーを使用してください。
@@ -105,18 +151,20 @@ python -m http.server 8000
 # ターミナル側の終了は [ctrl] + [c] 
 
 # ブラウザで http://localhost:8000/map を開く
+# 動的地図の例: http://localhost:8000/map/map.html?trip=2026-05-10
 ```
 
-## 8. 使用技術
+## 9. 使用技術
 
-- HTML / CSS / JavaScript（ライブラリ・フレームワークなし）
+- HTML / CSS / JavaScript（検索ページ・ツリー表示はライブラリ・フレームワークなし）
+- 動的地図ページ: [Leaflet](https://leafletjs.com/) 1.9.3、Leaflet.awesome-markers 2.0.2（いずれも CDN から読み込み）、地図タイルは OpenStreetMap Japan
+- 検索ページの地図ボタンと、動的地図のポップアップは Google マップの URL スキームを使用
 - GitHub Pages による公開
-- 地図表示は Google マップの URL スキームを使用
 
 
-## 9. 参考
+## 10. 参考
 
 GitHub Pagesとは ?  
 https://zenn.dev/kwaka1208/articles/github-pages
 
-URL : https://yoshio342766.github.io/map/index.thml
+URL : https://yoshio342766.github.io/map/index.html
