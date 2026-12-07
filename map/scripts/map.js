@@ -31,6 +31,24 @@ function parseTsv(text) {
     }).filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && !isNaN(r.lat) && !isNaN(r.lng));
 }
 
+// 同一座標のピンを黄金角の渦巻き状にずらす（Geocode_places.py の _dedupe_marker_position と同じ）
+const DEDUPE_BASE_OFFSET_DEG = 0.00015;
+const GOLDEN_ANGLE_DEG = 137.508;
+
+function dedupeMarkerPosition(lat, lng, usageCounts) {
+    const key = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+    const occurrence = usageCounts.get(key) || 0;
+    usageCounts.set(key, occurrence + 1);
+
+    if (occurrence === 0) return [lat, lng];
+
+    const angle = occurrence * GOLDEN_ANGLE_DEG * Math.PI / 180;
+    const radius = DEDUPE_BASE_OFFSET_DEG * Math.sqrt(occurrence);
+    const latOffset = radius * Math.cos(angle);
+    const lngOffset = radius * Math.sin(angle) / Math.cos(lat * Math.PI / 180);
+    return [lat + latOffset, lng + lngOffset];
+}
+
 function makePopup(r) {
     const box = document.createElement('div');
     const d = document.createElement('div'); d.textContent = r.date;
@@ -63,6 +81,12 @@ async function main() {
     const title = json.tree_detail.find(t => t.text.startsWith(trip)).text;
     document.title = title;
 
+    // 同一座標のピンをずらした表示位置を、TSV の行順に計算する（旅全体で通算）
+    const usageCounts = new Map();
+    rows.forEach(r => {
+        [r.dispLat, r.dispLng] = dedupeMarkerPosition(r.lat, r.lng, usageCounts);
+    });
+
     // 日付ごとにグループ化
     const days = [...new Set(rows.map(r => r.date))].sort();
     const overlays = {};
@@ -73,7 +97,7 @@ async function main() {
             markerColor: color, iconColor: 'white', icon: 'info-sign', prefix: 'glyphicon'
         });
         rows.filter(r => r.date === day).forEach(r => {
-            L.marker([r.lat, r.lng], { icon })
+            L.marker([r.dispLat, r.dispLng], { icon })
                 .bindPopup(makePopup(r))
                 .bindTooltip(`${r.date}_${r.name}`, { sticky: true })
                 .addTo(group);
@@ -87,7 +111,7 @@ async function main() {
     });
 
     L.control.layers({}, overlays, { position: 'topright', collapsed: false }).addTo(map);
-    map.fitBounds(rows.map(r => [r.lat, r.lng]));
+    map.fitBounds(rows.map(r => [r.dispLat, r.dispLng]));
 }
 
 main().catch(e => { console.error(e); showError('データの読み込みに失敗しました: ' + e.message); });
